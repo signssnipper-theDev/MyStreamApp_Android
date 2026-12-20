@@ -1,0 +1,46 @@
+name: Build Section Recorder
+
+on:
+  push:
+    branches: [main]
+    paths: ['section-recorder/**', '.github/workflows/build-section-recorder.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: section-recorder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: Tools for the icon and version info
+        run: sudo apt-get update && sudo apt-get install -y binutils-mingw-w64-x86-64 mingw-w64-x86-64-dev
+      - name: Test
+        run: go test ./...
+      - name: Build
+        run: ./build.sh
+      - name: Version
+        id: v
+        run: echo "version=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SectionRecorder-v${{ steps.v.outputs.version }}
+          path: section-recorder/dist/SectionRecorder-v${{ steps.v.outputs.version }}.exe
+      - name: Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sr-v${{ steps.v.outputs.version }}
+          name: Section Recorder ${{ steps.v.outputs.version }}
+          make_latest: false
+          files: section-recorder/dist/SectionRecorder-v${{ steps.v.outputs.version }}.exe
+          body: |
+            Section Recorder ${{ steps.v.outputs.version }} for Windows (64-bit). Single exe, no installer.
+            What changed: see section-recorder/CHANGELOG.md.

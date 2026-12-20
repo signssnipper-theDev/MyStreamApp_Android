@@ -1,0 +1,5 @@
+dist/
+winres/app.rc
+winres/app.gen.manifest
+winres/nopp.sh
+rsrc_windows_amd64.syso

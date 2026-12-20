@@ -27,3 +27,10 @@ MultiGridView for Windows: the same grid plus **MultiGridView Alerts**, built in
 - **Record this feed** (tile menu): records that tile's picture and that feed's own sound with Section Recorder.
   The sound comes only from that feed, even while the tile is muted. See `windows/app/rec-link.js`.
 - To publish a new version: change the files in `windows/app/`, bump `windows/VERSION`, push.
+
+## Section Recorder (`section-recorder/`)
+Windows app that records a chosen section of an app window to MP4 or AVI; MultiGridView's **Record this feed** uses it.
+
+- Download `SectionRecorder-v<version>.exe` from the newest **sr-v…** release. Single exe, no installer.
+- To publish a new version: change the files in `section-recorder/`, bump `section-recorder/VERSION`, add a
+  line to `section-recorder/CHANGELOG.md`, push. Build locally with `section-recorder/build.sh`.
