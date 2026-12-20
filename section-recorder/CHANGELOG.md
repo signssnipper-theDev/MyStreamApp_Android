@@ -1,5 +1,20 @@
 # Section Recorder changelog
 
+## 1.6.1
+- **Better-looking recordings.**
+  - MP4: Windows' software encoder now uses quality-based encoding, so the
+    picture stays sharp when people move instead of turning blocky.
+    Graphics card encoders use variable bitrate. Both use the H.264 High
+    profile when the encoder allows it, and a key frame every 2 seconds.
+  - MP4 bitrate doubled (about 0.3 bits per pixel, at least 4 Mbit/s, at most
+    60 Mbit/s); small sections such as a MultiGridView tile benefit most.
+  - AVI: JPEG quality raised from 85 to 93 (bigger files, fewer blotches).
+  - MP4 through ffmpeg: CRF 19 instead of 23.
+- The log now records the bitrate and which quality settings the encoder took.
+- Tip: a recording is only as sharp as the section on screen. Make the window
+  or tile bigger before recording, and prefer "keep at top-left" over "scale
+  with window".
+
 ## 1.6.0
 - **Record a MultiGridView feed with its own sound.** MultiGridView for Windows
   (1.14.0 / 2.1.1 and newer) has "Record this feed" in each tile's menu. It

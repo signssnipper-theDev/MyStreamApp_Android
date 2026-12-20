@@ -59,14 +59,17 @@ func clamp8(v int) uint8 {
 // pad16 rounds a frame size up to a multiple of 16.
 func pad16(n int) int { return (n + 15) &^ 15 }
 
-// mp4Bitrate picks a bitrate that looks good for screen content.
+// mp4Bitrate picks the target bitrate. Recordings are often live camera
+// video with lots of movement (not just still screens), so this allows about
+// 0.3 bits per pixel per frame, at least 4 Mbit/s and at most 60 Mbit/s.
+// (Up to 1.6.0 it was 0.15 and 2 Mbit/s, which turned blocky when people moved.)
 func mp4Bitrate(w, h, fps int) uint32 {
-	b := float64(w*h*fps) * 0.15
-	if b < 2_000_000 {
-		b = 2_000_000
+	b := float64(w*h*fps) * 0.3
+	if b < 4_000_000 {
+		b = 4_000_000
 	}
-	if b > 50_000_000 {
-		b = 50_000_000
+	if b > 60_000_000 {
+		b = 60_000_000
 	}
 	return uint32(b)
 }

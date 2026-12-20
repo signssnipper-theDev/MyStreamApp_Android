@@ -79,8 +79,8 @@ func (l *lockedBuf) String() string {
 
 var hiddenProc = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 
-// ffmpegCRF is the x264 quality (lower = better, bigger).
-const ffmpegCRF = "23"
+// ffmpegCRF is the x264 quality (lower = better, bigger; 23 up to 1.6.0).
+const ffmpegCRF = "19"
 
 func newFFmpegSinkAudio(path string, w, h, fps, rate int) (*ffmpegSink, error) {
 	bin := findFFmpeg()

@@ -14,7 +14,7 @@ import (
 func TestMediaFoundationGUIDs(t *testing.T) {
 	dir := "/usr/share/mingw-w64/include/"
 	var all string
-	for _, f := range []string{"mfapi.h", "mfidl.h", "mfreadwrite.h", "mfobjects.h"} {
+	for _, f := range []string{"mfapi.h", "mfidl.h", "mfreadwrite.h", "mfobjects.h", "codecapi.h"} {
 		b, err := os.ReadFile(dir + f)
 		if err != nil {
 			t.Skip("Windows SDK headers not installed")
@@ -31,11 +31,16 @@ func TestMediaFoundationGUIDs(t *testing.T) {
 		"MF_MT_AAC_PAYLOAD_TYPE": mfMTAACPayloadType, "MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION": mfMTAACProfileLevel,
 		"MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS": mfReadwriteEnableHW, "MF_TRANSCODE_CONTAINERTYPE": mfTranscodeContType,
 		"MFTranscodeContainerType_MPEG4": mfContainerMPEG4, "MFTranscodeContainerType_FMPEG4": mfContainerFMPEG4,
-		"MF_SINK_WRITER_DISABLE_THROTTLING": mfSinkWriterNoThrottle,
+		"MF_SINK_WRITER_DISABLE_THROTTLING":   mfSinkWriterNoThrottle,
+		"CODECAPI_AVEncCommonRateControlMode": codecRateControlMode, "CODECAPI_AVEncCommonQuality": codecQuality,
+		"CODECAPI_AVEncCommonMeanBitRate": codecMeanBitRate, "CODECAPI_AVEncMPVGOPSize": codecGOPSize,
 	}
 	for name, g := range want {
 		re := regexp.MustCompile(`(?:DEFINE_GUID|EXTERN_GUID)\s*\(\s*` + name + `\s*,([^)]*)\)`)
 		m := re.FindStringSubmatch(all)
+		if m == nil && strings.HasPrefix(name, "CODECAPI_") { // #define STATIC_CODECAPI_x 0x..., ...
+			m = regexp.MustCompile(`#define STATIC_` + name + `\s+([0-9a-fA-Fx, ]+)`).FindStringSubmatch(all)
+		}
 		if m == nil {
 			t.Errorf("%s not found in headers", name)
 			continue

@@ -111,6 +111,8 @@ type mp4Writer struct {
 	samples  int   // video samples written
 	strat    int   // index into mp4Strategies in use
 	soundErr string
+	high     bool // High profile
+	tuned    bool // our quality settings were accepted
 }
 
 // newMP4WriterAudio creates an MP4 file, trying the encoder strategies from
@@ -149,28 +151,47 @@ func (m *mp4Writer) openFrom(start int) error {
 			continue
 		}
 		m.strat = i
-		logf("MP4: using %s, %dx%d (frame %dx%d) at %d fps", st.name, m.w, m.h, m.fw, m.fh, m.fps)
+		logf("MP4: using %s, %dx%d (frame %dx%d) at %d fps, %d kbit/s, High profile %v, quality settings %v",
+			st.name, m.w, m.h, m.fw, m.fh, m.fps, mp4Bitrate(m.w, m.h, m.fps)/1000, m.high, m.tuned)
 		return nil
 	}
 	return fmt.Errorf("%s", strings.Join(errs, "; "))
 }
 
-// open sets up one strategy, without sound if the sound track can't be added.
+// open sets up one strategy. It asks for the best picture first (High
+// profile and quality-based encoding) and settles for less if the encoder
+// refuses; without sound if the sound track can't be added.
 func (m *mp4Writer) open(st mp4Strategy) error {
-	if m.rate <= 0 {
-		return m.openWith(st, false)
-	}
-	err := m.openWith(st, true)
-	if err != nil && strings.HasPrefix(err.Error(), "Adding the sound track") {
-		logf("MP4: %v; recording without sound", err)
-		m.soundErr = err.Error()
+	var err error
+	for _, t := range []struct{ high, tuned bool }{{true, true}, {false, true}, {false, false}} {
+		if err = m.openSound(st, t.high, t.tuned); err == nil {
+			m.high, m.tuned = t.high, t.tuned
+			return nil
+		}
+		if strings.HasPrefix(err.Error(), "Creating the MP4 file") || strings.HasPrefix(err.Error(), "MFCreate") {
+			break // not the encoder's settings
+		}
+		logf("MP4: %s (High profile %v, quality settings %v): %v", st.name, t.high, t.tuned, err)
 		os.Remove(m.path)
-		return m.openWith(st, false)
 	}
 	return err
 }
 
-func (m *mp4Writer) openWith(st mp4Strategy, withSound bool) error {
+func (m *mp4Writer) openSound(st mp4Strategy, high, tuned bool) error {
+	if m.rate <= 0 {
+		return m.openWith(st, false, high, tuned)
+	}
+	err := m.openWith(st, true, high, tuned)
+	if err != nil && strings.HasPrefix(err.Error(), "Adding the sound track") {
+		logf("MP4: %v; recording without sound", err)
+		m.soundErr = err.Error()
+		os.Remove(m.path)
+		return m.openWith(st, false, high, tuned)
+	}
+	return err
+}
+
+func (m *mp4Writer) openWith(st mp4Strategy, withSound, high, tuned bool) error {
 	m.fw, m.fh = m.w, m.h
 	if st.pad {
 		m.fw, m.fh = pad16(m.w), pad16(m.h)
@@ -219,6 +240,9 @@ func (m *mp4Writer) openWith(st mp4Strategy, withSound bool) error {
 	setU64(out, &mfMTFrameSize, uint32(m.fw), uint32(m.fh))
 	setU64(out, &mfMTFrameRate, uint32(m.fps), 1)
 	setU64(out, &mfMTPixelAspect, 1, 1)
+	if high {
+		setU32(out, &mfMTMpeg2Profile, 100) // eAVEncH264VProfile_High
+	}
 	var video uint32
 	if hr := comCall(sw, swAddStream, out, uintptr(unsafe.Pointer(&video))); hr != 0 {
 		return hrErr("Setting up the H.264 encoder", hr)
@@ -238,7 +262,12 @@ func (m *mp4Writer) openWith(st mp4Strategy, withSound bool) error {
 	setU64(in, &mfMTPixelAspect, 1, 1)
 	setU32(in, &mfMTYUVMatrix, 1)    // BT.709
 	setU32(in, &mfMTNominalRange, 2) // 16-235
-	if hr := comCall(sw, swSetInputType, uintptr(video), in, 0); hr != 0 {
+	var params uintptr
+	if tuned {
+		params = encoderParams(st, mp4Bitrate(m.w, m.h, m.fps), m.fps)
+		defer comRelease(params)
+	}
+	if hr := comCall(sw, swSetInputType, uintptr(video), in, params); hr != 0 {
 		return hrErr("Setting the encoder input", hr)
 	}
 
@@ -261,6 +290,30 @@ func (m *mp4Writer) openWith(st mp4Strategy, withSound bool) error {
 	ok = true
 	return nil
 }
+
+// encoderParams are the H.264 encoder settings for good-looking video.
+// Windows' software encoder gets quality-based encoding, which spends more
+// bits when people move instead of turning blocky; graphics card encoders
+// (which often don't offer that) get variable bitrate around a generous
+// average. A key frame every 2 seconds keeps seeking quick.
+func encoderParams(st mp4Strategy, bitrate uint32, fps int) uintptr {
+	var a uintptr
+	if call(pMFCreateAttributes, uintptr(unsafe.Pointer(&a)), 4) != 0 {
+		return 0
+	}
+	if st.hw {
+		setU32(a, &codecRateControlMode, 2) // eAVEncCommonRateControlMode_UnconstrainedVBR
+		setU32(a, &codecMeanBitRate, bitrate)
+	} else {
+		setU32(a, &codecRateControlMode, 3) // eAVEncCommonRateControlMode_Quality
+		setU32(a, &codecQuality, mp4Quality)
+	}
+	setU32(a, &codecGOPSize, uint32(max(fps*2, 1)))
+	return a
+}
+
+// mp4Quality is the software encoder's quality setting (0-100).
+const mp4Quality = 75
 
 // addAACStream adds a 2-channel AAC sound track fed with 16-bit PCM.
 func addAACStream(sw uintptr, rate int) (uint32, error) {

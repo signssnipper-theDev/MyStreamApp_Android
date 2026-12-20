@@ -22,8 +22,8 @@ import (
 // giving up (some graphics card encoders never finish).
 const hangTimeout = 20 * time.Second
 
-// jpegQuality is used for AVI (Motion JPEG) frames.
-const jpegQuality = 85
+// jpegQuality is used for AVI (Motion JPEG) frames (85 up to 1.6.0).
+const jpegQuality = 93
 
 // ---------------------------------------------------------------------------
 // Window capture
